@@ -24,6 +24,7 @@
 #include <config.h>
 
 #include <stddef.h>
+#include <string.h>
 
 #include <pcap-types.h>
 
@@ -40,6 +41,122 @@
 #include "pflog.h"
 
 /*
+ * Alignment-safe, bounds-checked cursor over a packet buffer.
+ * Multi-byte loads and stores use memcpy() so packet data does not have to
+ * satisfy structure alignment requirements on strict-alignment targets.
+ */
+struct pkt_cursor {
+	u_char *p;
+	u_int remaining;
+};
+
+static inline int
+cursor_need(const struct pkt_cursor *c, u_int n)
+{
+	return (c->remaining >= n);
+}
+
+static inline void
+cursor_advance(struct pkt_cursor *c, u_int n)
+{
+	c->p += n;
+	c->remaining -= n;
+}
+
+static inline struct pkt_cursor
+cursor_at(const struct pkt_cursor *c, u_int off)
+{
+	struct pkt_cursor sub;
+
+	if (off >= c->remaining) {
+		sub.p = c->p + c->remaining;
+		sub.remaining = 0;
+	} else {
+		sub.p = c->p + off;
+		sub.remaining = c->remaining - off;
+	}
+	return (sub);
+}
+
+static inline uint16_t
+cursor_u16(const struct pkt_cursor *c)
+{
+	uint16_t v;
+
+	memcpy(&v, c->p, sizeof(v));
+	return (v);
+}
+
+static inline uint32_t
+cursor_u32(const struct pkt_cursor *c)
+{
+	uint32_t v;
+
+	memcpy(&v, c->p, sizeof(v));
+	return (v);
+}
+
+static inline uint64_t
+cursor_u64(const struct pkt_cursor *c)
+{
+	uint64_t v;
+
+	memcpy(&v, c->p, sizeof(v));
+	return (v);
+}
+
+static inline void
+cursor_put_u16(struct pkt_cursor *c, uint16_t v)
+{
+	memcpy(c->p, &v, sizeof(v));
+}
+
+static inline void
+cursor_put_u32(struct pkt_cursor *c, uint32_t v)
+{
+	memcpy(c->p, &v, sizeof(v));
+}
+
+static inline void
+cursor_put_u64(struct pkt_cursor *c, uint64_t v)
+{
+	memcpy(c->p, &v, sizeof(v));
+}
+
+static inline int
+cursor_bswap16_at(struct pkt_cursor *c, u_int off)
+{
+	struct pkt_cursor f = cursor_at(c, off);
+
+	if (!cursor_need(&f, (u_int)sizeof(uint16_t)))
+		return (0);
+	cursor_put_u16(&f, PCAP_BSWAP_16(cursor_u16(&f)));
+	return (1);
+}
+
+static inline int
+cursor_bswap32_at(struct pkt_cursor *c, u_int off)
+{
+	struct pkt_cursor f = cursor_at(c, off);
+
+	if (!cursor_need(&f, (u_int)sizeof(uint32_t)))
+		return (0);
+	cursor_put_u32(&f, PCAP_BSWAP_32(cursor_u32(&f)));
+	return (1);
+}
+
+static inline int
+cursor_bswap64_at(struct pkt_cursor *c, u_int off)
+{
+	struct pkt_cursor f = cursor_at(c, off);
+
+	if (!cursor_need(&f, (u_int)sizeof(uint64_t)))
+		return (0);
+	cursor_put_u64(&f, PCAP_BSWAP_64(cursor_u64(&f)));
+	return (1);
+}
+
+/*
  * Most versions of the DLT_PFLOG pseudo-header have UID and PID fields
  * that are saved in host byte order.
  *
@@ -50,57 +167,62 @@
 static void
 swap_pflog_header(const struct pcap_pkthdr *hdr, u_char *buf)
 {
-	u_int caplen = hdr->caplen;
+	struct pkt_cursor c;
 	u_int length = hdr->len;
 	u_int pfloghdr_length;
-	struct pfloghdr *pflhdr = (struct pfloghdr *)buf;
 
-	if (caplen < (u_int) (offsetof(struct pfloghdr, uid) + sizeof pflhdr->uid) ||
-	    length < (u_int) (offsetof(struct pfloghdr, uid) + sizeof pflhdr->uid)) {
+	c.p = buf;
+	c.remaining = hdr->caplen;
+
+	if (!cursor_need(&c, (u_int)(offsetof(struct pfloghdr, uid) + sizeof(uint32_t))) ||
+	    length < (u_int)(offsetof(struct pfloghdr, uid) + sizeof(uint32_t))) {
 		/* Not enough data to have the uid field */
 		return;
 	}
 
-	pfloghdr_length = pflhdr->length;
+	pfloghdr_length = c.p[offsetof(struct pfloghdr, length)];
 
-	if (pfloghdr_length < (u_int) (offsetof(struct pfloghdr, uid) + sizeof pflhdr->uid)) {
+	if (pfloghdr_length < (u_int)(offsetof(struct pfloghdr, uid) + sizeof(uint32_t))) {
 		/* Header doesn't include uid field */
 		return;
 	}
-	pflhdr->uid = PCAP_BSWAP_32(pflhdr->uid);
+	if (!cursor_bswap32_at(&c, (u_int)offsetof(struct pfloghdr, uid)))
+		return;
 
-	if (caplen < (u_int) (offsetof(struct pfloghdr, pid) + sizeof pflhdr->pid) ||
-	    length < (u_int) (offsetof(struct pfloghdr, pid) + sizeof pflhdr->pid)) {
+	if (!cursor_need(&c, (u_int)(offsetof(struct pfloghdr, pid) + sizeof(int32_t))) ||
+	    length < (u_int)(offsetof(struct pfloghdr, pid) + sizeof(int32_t))) {
 		/* Not enough data to have the pid field */
 		return;
 	}
-	if (pfloghdr_length < (u_int) (offsetof(struct pfloghdr, pid) + sizeof pflhdr->pid)) {
+	if (pfloghdr_length < (u_int)(offsetof(struct pfloghdr, pid) + sizeof(int32_t))) {
 		/* Header doesn't include pid field */
 		return;
 	}
-	pflhdr->pid = PCAP_BSWAP_32(pflhdr->pid);
+	if (!cursor_bswap32_at(&c, (u_int)offsetof(struct pfloghdr, pid)))
+		return;
 
-	if (caplen < (u_int) (offsetof(struct pfloghdr, rule_uid) + sizeof pflhdr->rule_uid) ||
-	    length < (u_int) (offsetof(struct pfloghdr, rule_uid) + sizeof pflhdr->rule_uid)) {
+	if (!cursor_need(&c, (u_int)(offsetof(struct pfloghdr, rule_uid) + sizeof(uint32_t))) ||
+	    length < (u_int)(offsetof(struct pfloghdr, rule_uid) + sizeof(uint32_t))) {
 		/* Not enough data to have the rule_uid field */
 		return;
 	}
-	if (pfloghdr_length < (u_int) (offsetof(struct pfloghdr, rule_uid) + sizeof pflhdr->rule_uid)) {
+	if (pfloghdr_length < (u_int)(offsetof(struct pfloghdr, rule_uid) + sizeof(uint32_t))) {
 		/* Header doesn't include rule_uid field */
 		return;
 	}
-	pflhdr->rule_uid = PCAP_BSWAP_32(pflhdr->rule_uid);
+	if (!cursor_bswap32_at(&c, (u_int)offsetof(struct pfloghdr, rule_uid)))
+		return;
 
-	if (caplen < (u_int) (offsetof(struct pfloghdr, rule_pid) + sizeof pflhdr->rule_pid) ||
-	    length < (u_int) (offsetof(struct pfloghdr, rule_pid) + sizeof pflhdr->rule_pid)) {
+	if (!cursor_need(&c, (u_int)(offsetof(struct pfloghdr, rule_pid) + sizeof(int32_t))) ||
+	    length < (u_int)(offsetof(struct pfloghdr, rule_pid) + sizeof(int32_t))) {
 		/* Not enough data to have the rule_pid field */
 		return;
 	}
-	if (pfloghdr_length < (u_int) (offsetof(struct pfloghdr, rule_pid) + sizeof pflhdr->rule_pid)) {
+	if (pfloghdr_length < (u_int)(offsetof(struct pfloghdr, rule_pid) + sizeof(int32_t))) {
 		/* Header doesn't include rule_pid field */
 		return;
 	}
-	pflhdr->rule_pid = PCAP_BSWAP_32(pflhdr->rule_pid);
+	(void)cursor_bswap32_at(&c, (u_int)offsetof(struct pfloghdr, rule_pid));
 }
 
 /*
@@ -122,8 +244,10 @@ static void
 swap_socketcan_header(uint16_t protocol, u_int caplen, u_int length,
     u_char *buf)
 {
-	pcap_can_socketcan_hdr *hdrp;
-	pcap_can_socketcan_xl_hdr *xl_hdrp;
+	struct pkt_cursor c;
+
+	c.p = buf;
+	c.remaining = caplen;
 
 	switch (protocol) {
 
@@ -133,13 +257,11 @@ swap_socketcan_header(uint16_t protocol, u_int caplen, u_int length,
 		 * CAN classic/CAN FD packet; fix up the packet's header
 		 * by byte-swapping the CAN ID field.
 		 */
-		hdrp = (pcap_can_socketcan_hdr *)buf;
-		if (caplen < (u_int) (offsetof(pcap_can_socketcan_hdr, can_id) + sizeof hdrp->can_id) ||
-		    length < (u_int) (offsetof(pcap_can_socketcan_hdr, can_id) + sizeof hdrp->can_id)) {
+		if (length < (u_int)(offsetof(pcap_can_socketcan_hdr, can_id) + sizeof(uint32_t)) ||
+		    !cursor_bswap32_at(&c, (u_int)offsetof(pcap_can_socketcan_hdr, can_id))) {
 			/* Not enough data to have the can_id field */
 			return;
 		}
-		hdrp->can_id = PCAP_BSWAP_32(hdrp->can_id);
 		break;
 
 	case LINUX_SLL_P_CANXL:
@@ -148,25 +270,21 @@ swap_socketcan_header(uint16_t protocol, u_int caplen, u_int length,
 		 * byte-swapping the priority/VCID field, the
 		 * payload length, and the acceptance field.
 		 */
-		xl_hdrp = (pcap_can_socketcan_xl_hdr *)buf;
-		if (caplen < (u_int) (offsetof(pcap_can_socketcan_xl_hdr, priority_vcid) + sizeof xl_hdrp->priority_vcid) ||
-		    length < (u_int) (offsetof(pcap_can_socketcan_xl_hdr, priority_vcid) + sizeof xl_hdrp->priority_vcid)) {
+		if (length < (u_int)(offsetof(pcap_can_socketcan_xl_hdr, priority_vcid) + sizeof(uint32_t)) ||
+		    !cursor_bswap32_at(&c, (u_int)offsetof(pcap_can_socketcan_xl_hdr, priority_vcid))) {
 			/* Not enough data to have the priority_vcid field */
 			return;
 		}
-		xl_hdrp->priority_vcid = PCAP_BSWAP_32(xl_hdrp->priority_vcid);
-		if (caplen < (u_int) (offsetof(pcap_can_socketcan_xl_hdr, payload_length) + sizeof xl_hdrp->payload_length) ||
-		    length < (u_int) (offsetof(pcap_can_socketcan_xl_hdr, payload_length) + sizeof xl_hdrp->payload_length)) {
+		if (length < (u_int)(offsetof(pcap_can_socketcan_xl_hdr, payload_length) + sizeof(uint16_t)) ||
+		    !cursor_bswap16_at(&c, (u_int)offsetof(pcap_can_socketcan_xl_hdr, payload_length))) {
 			/* Not enough data to have the payload_length field */
 			return;
 		}
-		xl_hdrp->payload_length = PCAP_BSWAP_16(xl_hdrp->payload_length);
-		if (caplen < (u_int) (offsetof(pcap_can_socketcan_xl_hdr, acceptance_field) + sizeof xl_hdrp->acceptance_field) ||
-		    length < (u_int) (offsetof(pcap_can_socketcan_xl_hdr, acceptance_field) + sizeof xl_hdrp->acceptance_field)) {
+		if (length < (u_int)(offsetof(pcap_can_socketcan_xl_hdr, acceptance_field) + sizeof(uint32_t)) ||
+		    !cursor_bswap32_at(&c, (u_int)offsetof(pcap_can_socketcan_xl_hdr, acceptance_field))) {
 			/* Not enough data to have the acceptance_field field */
 			return;
 		}
-		xl_hdrp->acceptance_field = PCAP_BSWAP_32(xl_hdrp->acceptance_field);
 		break;
 
 	default:
@@ -189,12 +307,14 @@ swap_socketcan_header(uint16_t protocol, u_int caplen, u_int length,
 static void
 swap_linux_sll_socketcan_header(const struct pcap_pkthdr *hdr, u_char *buf)
 {
-	u_int caplen = hdr->caplen;
+	struct pkt_cursor c;
 	u_int length = hdr->len;
-	struct sll_header *shdr = (struct sll_header *)buf;
 
-	if (caplen < (u_int) sizeof(struct sll_header) ||
-	    length < (u_int) sizeof(struct sll_header)) {
+	c.p = buf;
+	c.remaining = hdr->caplen;
+
+	if (!cursor_need(&c, (u_int)sizeof(struct sll_header)) ||
+	    length < (u_int)sizeof(struct sll_header)) {
 		/* Not enough data to have the protocol field */
 		return;
 	}
@@ -202,10 +322,11 @@ swap_linux_sll_socketcan_header(const struct pcap_pkthdr *hdr, u_char *buf)
 	/*
 	 * Byte-swap what needs to be byte-swapped.
 	 */
-	swap_socketcan_header(EXTRACT_BE_U_2(&shdr->sll_protocol),
-	    caplen - (u_int) sizeof(struct sll_header),
-	    length - (u_int) sizeof(struct sll_header),
-	    buf + sizeof(struct sll_header));
+	swap_socketcan_header(
+	    EXTRACT_BE_U_2(c.p + offsetof(struct sll_header, sll_protocol)),
+	    c.remaining - (u_int)sizeof(struct sll_header),
+	    length - (u_int)sizeof(struct sll_header),
+	    c.p + sizeof(struct sll_header));
 }
 
 /*
@@ -214,12 +335,14 @@ swap_linux_sll_socketcan_header(const struct pcap_pkthdr *hdr, u_char *buf)
 static void
 swap_linux_sll2_socketcan_header(const struct pcap_pkthdr *hdr, u_char *buf)
 {
-	u_int caplen = hdr->caplen;
+	struct pkt_cursor c;
 	u_int length = hdr->len;
-	struct sll2_header *shdr = (struct sll2_header *)buf;
 
-	if (caplen < (u_int) sizeof(struct sll2_header) ||
-	    length < (u_int) sizeof(struct sll2_header)) {
+	c.p = buf;
+	c.remaining = hdr->caplen;
+
+	if (!cursor_need(&c, (u_int)sizeof(struct sll2_header)) ||
+	    length < (u_int)sizeof(struct sll2_header)) {
 		/* Not enough data to have the protocol field */
 		return;
 	}
@@ -227,10 +350,11 @@ swap_linux_sll2_socketcan_header(const struct pcap_pkthdr *hdr, u_char *buf)
 	/*
 	 * Byte-swap what needs to be byte-swapped.
 	 */
-	swap_socketcan_header(EXTRACT_BE_U_2(&shdr->sll2_protocol),
-	    caplen - (u_int) sizeof(struct sll2_header),
-	    length - (u_int) sizeof(struct sll2_header),
-	    buf + sizeof(struct sll2_header));
+	swap_socketcan_header(
+	    EXTRACT_BE_U_2(c.p + offsetof(struct sll2_header, sll2_protocol)),
+	    c.remaining - (u_int)sizeof(struct sll2_header),
+	    length - (u_int)sizeof(struct sll2_header),
+	    c.p + sizeof(struct sll2_header));
 }
 
 /*
@@ -246,70 +370,46 @@ static void
 swap_linux_usb_header(const struct pcap_pkthdr *hdr, u_char *buf,
     int header_len_64_bytes)
 {
-	pcap_usb_header_mmapped *uhdr = (pcap_usb_header_mmapped *)buf;
-	bpf_u_int32 offset = 0;
+	struct pkt_cursor c;
+	uint8_t transfer_type;
 
-	/*
-	 * "offset" is the offset *past* the field we're swapping;
-	 * we skip the field *before* checking to make sure
-	 * the captured data length includes the entire field.
-	 */
+	c.p = buf;
+	c.remaining = hdr->caplen;
 
 	/*
 	 * The URB id is a totally opaque value; do we really need to
 	 * convert it to the reading host's byte order???
 	 */
-	offset += 8;			/* skip past id */
-	if (hdr->caplen < offset)
+	if (!cursor_bswap64_at(&c, (u_int)offsetof(pcap_usb_header_mmapped, id)))
 		return;
-	uhdr->id = swap_4_byte_aligned_uint64(uhdr->id);
 
-	offset += 4;			/* skip past various 1-byte fields */
-
-	offset += 2;			/* skip past bus_id */
-	if (hdr->caplen < offset)
+	if (!cursor_bswap16_at(&c, (u_int)offsetof(pcap_usb_header_mmapped, bus_id)))
 		return;
-	uhdr->bus_id = PCAP_BSWAP_16(uhdr->bus_id);
 
-	offset += 2;			/* skip past various 1-byte fields */
-
-	offset += 8;			/* skip past ts_sec */
-	if (hdr->caplen < offset)
+	if (!cursor_bswap64_at(&c, (u_int)offsetof(pcap_usb_header_mmapped, ts_sec)))
 		return;
-	uhdr->ts_sec = swap_4_byte_aligned_int64(uhdr->ts_sec);
 
-	offset += 4;			/* skip past ts_usec */
-	if (hdr->caplen < offset)
+	if (!cursor_bswap32_at(&c, (u_int)offsetof(pcap_usb_header_mmapped, ts_usec)))
 		return;
-	uhdr->ts_usec = PCAP_BSWAP_32(uhdr->ts_usec);
 
-	offset += 4;			/* skip past status */
-	if (hdr->caplen < offset)
+	if (!cursor_bswap32_at(&c, (u_int)offsetof(pcap_usb_header_mmapped, status)))
 		return;
-	uhdr->status = PCAP_BSWAP_32(uhdr->status);
 
-	offset += 4;			/* skip past urb_len */
-	if (hdr->caplen < offset)
+	if (!cursor_bswap32_at(&c, (u_int)offsetof(pcap_usb_header_mmapped, urb_len)))
 		return;
-	uhdr->urb_len = PCAP_BSWAP_32(uhdr->urb_len);
 
-	offset += 4;			/* skip past data_len */
-	if (hdr->caplen < offset)
+	if (!cursor_bswap32_at(&c, (u_int)offsetof(pcap_usb_header_mmapped, data_len)))
 		return;
-	uhdr->data_len = PCAP_BSWAP_32(uhdr->data_len);
 
-	if (uhdr->transfer_type == URB_ISOCHRONOUS) {
-		offset += 4;			/* skip past s.iso.error_count */
-		if (hdr->caplen < offset)
+	transfer_type = c.p[offsetof(pcap_usb_header_mmapped, transfer_type)];
+
+	if (transfer_type == URB_ISOCHRONOUS) {
+		if (!cursor_bswap32_at(&c, (u_int)offsetof(pcap_usb_header_mmapped, s.iso.error_count)))
 			return;
-		uhdr->s.iso.error_count = PCAP_BSWAP_32(uhdr->s.iso.error_count);
 
-		offset += 4;			/* skip past s.iso.numdesc */
-		if (hdr->caplen < offset)
+		if (!cursor_bswap32_at(&c, (u_int)offsetof(pcap_usb_header_mmapped, s.iso.numdesc)))
 			return;
-		uhdr->s.iso.numdesc = PCAP_BSWAP_32(uhdr->s.iso.numdesc);
-	} else
-		offset += 8;			/* skip USB setup header */
+	}
 
 	/*
 	 * With the old header, there are no isochronous descriptors
@@ -331,51 +431,40 @@ swap_linux_usb_header(const struct pcap_pkthdr *hdr, u_char *buf,
 		 * at the end.  Byte swap them as if this were
 		 * a "version 1" header.
 		 */
-		offset += 4;			/* skip past interval */
-		if (hdr->caplen < offset)
+		if (!cursor_bswap32_at(&c, (u_int)offsetof(pcap_usb_header_mmapped, interval)))
 			return;
-		uhdr->interval = PCAP_BSWAP_32(uhdr->interval);
 
-		offset += 4;			/* skip past start_frame */
-		if (hdr->caplen < offset)
+		if (!cursor_bswap32_at(&c, (u_int)offsetof(pcap_usb_header_mmapped, start_frame)))
 			return;
-		uhdr->start_frame = PCAP_BSWAP_32(uhdr->start_frame);
 
-		offset += 4;			/* skip past xfer_flags */
-		if (hdr->caplen < offset)
+		if (!cursor_bswap32_at(&c, (u_int)offsetof(pcap_usb_header_mmapped, xfer_flags)))
 			return;
-		uhdr->xfer_flags = PCAP_BSWAP_32(uhdr->xfer_flags);
 
-		offset += 4;			/* skip past ndesc */
-		if (hdr->caplen < offset)
+		if (!cursor_bswap32_at(&c, (u_int)offsetof(pcap_usb_header_mmapped, ndesc)))
 			return;
-		uhdr->ndesc = PCAP_BSWAP_32(uhdr->ndesc);
 
-		if (uhdr->transfer_type == URB_ISOCHRONOUS) {
+		if (transfer_type == URB_ISOCHRONOUS) {
 			/* swap the values in struct linux_usb_isodesc */
-			usb_isodesc *pisodesc;
+			struct pkt_cursor ndesc_c = cursor_at(&c,
+			    (u_int)offsetof(pcap_usb_header_mmapped, ndesc));
+			uint32_t ndesc = cursor_u32(&ndesc_c);
+			struct pkt_cursor dc = cursor_at(&c,
+			    (u_int)sizeof(pcap_usb_header_mmapped));
 			uint32_t i;
 
-			pisodesc = (usb_isodesc *)(void *)(buf+offset);
-			for (i = 0; i < uhdr->ndesc; i++) {
-				offset += 4;		/* skip past status */
-				if (hdr->caplen < offset)
+			for (i = 0; i < ndesc; i++) {
+				if (!cursor_bswap32_at(&dc, (u_int)offsetof(usb_isodesc, status)))
 					return;
-				pisodesc->status = PCAP_BSWAP_32(pisodesc->status);
 
-				offset += 4;		/* skip past offset */
-				if (hdr->caplen < offset)
+				if (!cursor_bswap32_at(&dc, (u_int)offsetof(usb_isodesc, offset)))
 					return;
-				pisodesc->offset = PCAP_BSWAP_32(pisodesc->offset);
 
-				offset += 4;		/* skip past len */
-				if (hdr->caplen < offset)
+				if (!cursor_bswap32_at(&dc, (u_int)offsetof(usb_isodesc, len)))
 					return;
-				pisodesc->len = PCAP_BSWAP_32(pisodesc->len);
 
-				offset += 4;		/* skip past padding */
-
-				pisodesc++;
+				if (!cursor_need(&dc, (u_int)sizeof(usb_isodesc)))
+					return;
+				cursor_advance(&dc, (u_int)sizeof(usb_isodesc));
 			}
 		}
 	}
@@ -395,37 +484,39 @@ swap_linux_usb_header(const struct pcap_pkthdr *hdr, u_char *buf,
 static void
 swap_nflog_header(const struct pcap_pkthdr *hdr, u_char *buf)
 {
-	u_char *p = buf;
-	nflog_hdr_t *nfhdr = (nflog_hdr_t *)buf;
-	nflog_tlv_t *tlv;
-	u_int caplen = hdr->caplen;
+	struct pkt_cursor c;
 	u_int length = hdr->len;
 	u_int size;
 
-	if (caplen < (u_int) sizeof(nflog_hdr_t) ||
-	    length < (u_int) sizeof(nflog_hdr_t)) {
+	c.p = buf;
+	c.remaining = hdr->caplen;
+
+	if (!cursor_need(&c, (u_int)sizeof(nflog_hdr_t)) ||
+	    length < (u_int)sizeof(nflog_hdr_t)) {
 		/* Not enough data to have any TLVs. */
 		return;
 	}
 
-	if (nfhdr->nflog_version != 0) {
+	if (c.p[offsetof(nflog_hdr_t, nflog_version)] != 0) {
 		/* Unknown NFLOG version */
 		return;
 	}
 
-	length -= sizeof(nflog_hdr_t);
-	caplen -= sizeof(nflog_hdr_t);
-	p += sizeof(nflog_hdr_t);
+	length -= (u_int)sizeof(nflog_hdr_t);
+	cursor_advance(&c, (u_int)sizeof(nflog_hdr_t));
 
-	while (caplen >= sizeof(nflog_tlv_t)) {
-		tlv = (nflog_tlv_t *) p;
+	while (cursor_need(&c, (u_int)sizeof(nflog_tlv_t))) {
+		struct pkt_cursor len_c;
+		uint16_t tlv_length;
 
 		/* Swap the type and length. */
-		tlv->tlv_type = PCAP_BSWAP_16(tlv->tlv_type);
-		tlv->tlv_length = PCAP_BSWAP_16(tlv->tlv_length);
+		(void)cursor_bswap16_at(&c, (u_int)offsetof(nflog_tlv_t, tlv_type));
+		(void)cursor_bswap16_at(&c, (u_int)offsetof(nflog_tlv_t, tlv_length));
 
 		/* Get the length of the TLV. */
-		size = tlv->tlv_length;
+		len_c = cursor_at(&c, (u_int)offsetof(nflog_tlv_t, tlv_length));
+		tlv_length = cursor_u16(&len_c);
+		size = tlv_length;
 		if (size % 4 != 0)
 			size += 4 - size % 4;
 
@@ -436,15 +527,14 @@ swap_nflog_header(const struct pcap_pkthdr *hdr, u_char *buf)
 		}
 
 		/* Do we have enough data for the full TLV? */
-		if (caplen < size || length < size) {
+		if (!cursor_need(&c, size) || length < size) {
 			/* No. */
 			return;
 		}
 
 		/* Skip over the TLV. */
 		length -= size;
-		caplen -= size;
-		p += size;
+		cursor_advance(&c, size);
 	}
 }
 
