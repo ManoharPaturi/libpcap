@@ -128,6 +128,18 @@ support TLS connections only if run with the
 option, in which case it will
 .I require
 TLS connections.
+.LP
+Remote capture clients connecting over
+.B rpcaps://
+can set the
+.B RPCAP_SSL_ROOTFILE
+environment variable to the path of a PEM file containing trusted CA
+certificates in order to enable server certificate verification
+.RB ( SSL_VERIFY_PEER ).
+If
+.B RPCAP_SSL_ROOTFILE
+is not set, client connections do not verify the server certificate
+.RB ( SSL_VERIFY_NONE ).
 .SH Configuration file
 .LP
 The user can create a configuration file in the same directory as the
@@ -328,8 +340,8 @@ available:
 Enable TLS, and require that TLS be used on connections.
 .TP
 .B \-C
-With TLS enabled, XXX - I'm not sure how *fetching* the list of
-compression mechanisms does anything to compression.
+Accepted for backwards compatibility and ignored; TLS-level compression
+is disabled to prevent CRIME-style attacks.
 .TP
 .BI \-K " tls_keyfile"
 With TLS enabled, use

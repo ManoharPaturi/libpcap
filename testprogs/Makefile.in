@@ -88,6 +88,7 @@ SRC = @VALGRINDTEST_SRC@ \
 	nonblocktest.c \
 	reactivatetest.c \
 	selpolltest.c \
+	sslutilstest.c \
 	threadsignaltest.c \
 	translatetest.c \
 	versiontest.c \
@@ -171,6 +172,11 @@ selpolltest: $(srcdir)/selpolltest.c $(srcdir)/test-util.c ../libpcap.a
 	$(CC) $(FULL_CFLAGS) -I. -L. -o $@ $(srcdir)/selpolltest.c \
 	    $(srcdir)/test-util.c \
 	    ../libpcap.a $(LIBS)
+
+sslutilstest: $(srcdir)/sslutilstest.c $(srcdir)/test-util.c ../libpcap.a
+	$(CC) $(FULL_CFLAGS) -I. -L. -o $@ $(srcdir)/sslutilstest.c \
+	    $(srcdir)/test-util.c \
+	    ../libpcap.a $(LIBS) $(PTHREAD_LIBS)
 
 threadsignaltest: $(srcdir)/threadsignaltest.c $(srcdir)/test-util.c ../libpcap.a
 	$(CC) $(FULL_CFLAGS) -I. -L. -o $@ \

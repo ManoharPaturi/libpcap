@@ -52,6 +52,9 @@ DIAG_ON_DOCUMENTATION
 
 void ssl_set_certfile(const char *certfile);
 void ssl_set_keyfile(const char *keyfile);
+void ssl_set_rootfile(const char *rootfile);
+const char *ssl_get_rootfile(void);
+SSL_CTX *ssl_get_ctx(void);
 int ssl_init_once(int is_server, int enable_compression, char *errbuf, size_t errbuflen);
 SSL *ssl_promotion(int is_server, PCAP_SOCKET s, char *errbuf, size_t errbuflen);
 void ssl_finish(SSL *ssl);

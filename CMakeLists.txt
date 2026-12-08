@@ -1374,13 +1374,15 @@ cmake_pop_check_state()
 if(NOT WIN32)
   set(CMAKE_THREAD_PREFER_PTHREAD ON)
   find_package(Threads)
-  if(NOT CMAKE_USE_PTHREADS_INIT)
+  if(CMAKE_USE_PTHREADS_INIT)
+    set(HAVE_PTHREAD YES)
+  else()
     #
     # If it's not pthreads, we won't use it; we use it for libraries
     # that require it.
     #
     set(CMAKE_THREAD_LIBS_INIT "")
-  endif(NOT CMAKE_USE_PTHREADS_INIT)
+  endif(CMAKE_USE_PTHREADS_INIT)
 endif(NOT WIN32)
 
 if(ENABLE_PROFILING)
@@ -1635,6 +1637,12 @@ if(ENABLE_REMOTE)
       endforeach()
     endif()
     set(HAVE_OPENSSL YES)
+    if(HAVE_PTHREAD AND NOT "${CMAKE_THREAD_LIBS_INIT}" STREQUAL "")
+      set(PCAP_LINK_LIBRARIES ${PCAP_LINK_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT})
+      set(LIBS "${LIBS} ${CMAKE_THREAD_LIBS_INIT}")
+      set(LIBS_STATIC "${LIBS_STATIC} ${CMAKE_THREAD_LIBS_INIT}")
+      set(LIBS_PRIVATE "${LIBS_PRIVATE} ${CMAKE_THREAD_LIBS_INIT}")
+    endif()
   endif(OPENSSL_FOUND)
 endif(ENABLE_REMOTE)
 

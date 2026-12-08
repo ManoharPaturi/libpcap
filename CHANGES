@@ -2,6 +2,13 @@ DayOfTheWeek, Month DD, YYYY / The Tcpdump Group
   Summary for 1.11.2 libpcap release (so far!)
     Building and testing:
       Improve assorted aspects of "make releasetar".
+    rpcap:
+      Harden TLS initialization and handshake handling in sslutils.c:
+        check SSL_new() and SSL_set_fd() errors, free the SSL object on
+        handshake failure, synchronize and allow retry of
+        ssl_init_once(), disable TLS compression, and enable
+        SSL_VERIFY_PEER when a client CA bundle is configured via
+        RPCAP_SSL_ROOTFILE.
 
 Tuesday, November 24, 2026 / The Tcpdump Group
   Summary for 1.11.1 libpcap release

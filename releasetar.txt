@@ -264,6 +264,7 @@ testprogs/opendeadtest.c
 testprogs/opentest.c
 testprogs/reactivatetest.c
 testprogs/selpolltest.c
+testprogs/sslutilstest.c
 testprogs/test-util.c
 testprogs/test-util.h
 testprogs/threadsignaltest.c

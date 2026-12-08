@@ -120,6 +120,7 @@ my %testprog = (
 	translatetest => 'TRANSLATETEST_BIN',
 	enumeratetest => 'ENUMERATETEST_BIN',
 	fcodetest => 'FCODETEST_BIN',
+	sslutilstest => 'SSLUTILSTEST_BIN',
 );
 my %testprog_bin;
 
@@ -395,6 +396,11 @@ sub skip_no_networks_casecmp () {
 
 sub skip_no_translatetest () {
 	return skip_os ('msys');
+}
+
+sub skip_no_sslutilstest () {
+	return skip_no_translatetest ||
+		skip_config_not_def1 ('HAVE_OPENSSL');
 }
 
 sub skip_big_endian () {
@@ -37944,6 +37950,16 @@ sub run_enumerate_test ($) {
 	);
 }
 
+sub run_sslutils_test ($) {
+	my $test = shift;
+	return run_generic_accept_test (
+		$test->{expected},
+		$testprog_bin{sslutilstest},
+		'--',
+		$test->{testname}
+	);
+}
+
 sub run_filter_reject_test ($) {
 	my $test = shift;
 	my @args = common_filtertest_args $test;
@@ -38298,6 +38314,26 @@ foreach my $test (@fcode_tests) {
 	};
 }
 
+my $skip_no_sslutilstest = skip_no_sslutilstest;
+foreach my $name (qw(concurrent_init retry_after_failure promotion_fail rootfile_env)) {
+	my $label = accept_test_label 'sslutils', $name;
+	next if defined $only_one && $only_one ne $label;
+	if ($skip_no_sslutilstest ne '') {
+		push @ready_to_run, {
+			label => $label,
+			func => \&run_skip_test,
+			skip => $print_skipped ? $skip_no_sslutilstest : '',
+		};
+	} else {
+		push @ready_to_run, {
+			label => $label,
+			func => \&run_sslutils_test,
+			testname => $name,
+			expected => "OK: ${name}\n",
+		};
+	}
+}
+
 if (! scalar @ready_to_run) {
 	die "ERROR: Unknown test label '${only_one}'" if defined $only_one;
 	die 'Internal error: no tests defined to run!'
@@ -38310,6 +38346,7 @@ if ($only_list) {
 $diff_flags = get_diff_flags;
 # For reasons unknown Perl map() does not work for this.
 foreach my $name (keys %testprog) {
+	next if $name eq 'sslutilstest' && $skip_no_sslutilstest ne '';
 	$testprog_bin{$name} = detect_testprog ($name, $testprog{$name});
 }
 

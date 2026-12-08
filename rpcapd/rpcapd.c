@@ -162,7 +162,7 @@ static void printusage(FILE * f)
 	"  -D              log debugging messages\n\n"
 #ifdef HAVE_OPENSSL
 	"  -S              encrypt all communication with SSL (implements rpcaps://)\n"
-	"  -C              enable compression\n"
+	"  -C              ignored (kept for compatibility; TLS compression is disabled)\n"
 	"  -K <ssl_keyfile> use the SSL private key in this file (default: key.pem)\n"
 	"  -X <ssl_certfile> use the certificate from this file (default: cert.pem)\n"
 #endif
