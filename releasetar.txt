@@ -251,6 +251,7 @@ testprogs/TESTmt.pm
 testprogs/TESTrun
 testprogs/TESTst.pm
 testprogs/activatetest.c
+testprogs/allocsizetest.c
 testprogs/can_set_rfmon_test.c
 testprogs/capturetest.c
 testprogs/enumeratetest.c

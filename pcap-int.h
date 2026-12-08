@@ -454,6 +454,16 @@ struct oneshot_userdata {
  */
 int	pcapint_grow_buffer(pcap_t *p, u_int bufsize, char *errbuf);
 
+/*
+ * Checked size_t multiplication and overflow-checked array allocation.
+ *
+ * A wrapped count * elem_size product would allocate a small buffer that
+ * the caller then indexes count times, turning an oversized count into a
+ * heap buffer overflow.
+ */
+int	pcapint_size_mul_overflows(size_t a, size_t b, size_t *result);
+void	*pcapint_alloc_array(size_t count, size_t elem_size);
+
 int	pcapint_offline_read(pcap_t *, int, pcap_handler, u_char *);
 
 /*

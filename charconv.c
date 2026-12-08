@@ -34,6 +34,8 @@
 
 #ifdef _WIN32
 #include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
 #include <errno.h>
 
 #include <pcap/pcap.h>	/* Needed for PCAP_ERRBUF_SIZE */
@@ -52,7 +54,7 @@ cp_to_utf_16le(UINT codepage, const char *cp_string, DWORD flags)
 	 */
 	utf16le_len = MultiByteToWideChar(codepage, flags, cp_string, -1,
 	    NULL, 0);
-	if (utf16le_len == 0) {
+	if (utf16le_len <= 0) {
 		/*
 		 * Error.  Fail with EINVAL.
 		 */
@@ -61,9 +63,14 @@ cp_to_utf_16le(UINT codepage, const char *cp_string, DWORD flags)
 	}
 
 	/*
-	 * Now attempt to allocate a buffer for that.
+	 * Now attempt to allocate a buffer for that, checking for size_t
+	 * multiplication overflow before allocating.
 	 */
-	utf16le_string = malloc(utf16le_len * sizeof (wchar_t));
+	if ((size_t)utf16le_len > SIZE_MAX / sizeof (wchar_t)) {
+		errno = ENOMEM;
+		return (NULL);
+	}
+	utf16le_string = malloc((size_t)utf16le_len * sizeof (wchar_t));
 	if (utf16le_string == NULL) {
 		/*
 		 * Not enough memory; assume errno has been
@@ -106,7 +113,7 @@ utf_16le_to_cp(UINT codepage, const wchar_t *utf16le_string)
 	 */
 	cp_len = WideCharToMultiByte(codepage, WC_COMPOSITECHECK,
 	    utf16le_string, -1, NULL, 0, NULL, NULL);
-	if (cp_len == 0) {
+	if (cp_len <= 0) {
 		/*
 		 * Error.  Fail with EINVAL.
 		 */
@@ -116,8 +123,10 @@ utf_16le_to_cp(UINT codepage, const wchar_t *utf16le_string)
 
 	/*
 	 * Now attempt to allocate a buffer for that.
+	 * cp_len > 0 and sizeof (char) == 1, so (size_t)cp_len cannot
+	 * overflow size_t.
 	 */
-	cp_string = malloc(cp_len * sizeof (char));
+	cp_string = malloc((size_t)cp_len * sizeof (char));
 	if (cp_string == NULL) {
 		/*
 		 * Not enough memory; assume errno has been

@@ -1,5 +1,9 @@
 DayOfTheWeek, Month DD, YYYY / The Tcpdump Group
   Summary for 1.11.2 libpcap release (so far!)
+    Source code:
+      Add overflow-checked array allocation helpers and fix a 32-bit
+        size_t multiplication overflow check in pcapng interface table
+        growth.
     Building and testing:
       Improve assorted aspects of "make releasetar".
 

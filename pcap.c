@@ -558,6 +558,46 @@ pcapint_grow_buffer(pcap_t *p, u_int bufsize, char *errbuf)
 }
 
 /*
+ * Check whether a * b would overflow size_t.
+ *
+ * A wrapped count * elem_size product would allocate a small buffer that
+ * the caller then indexes count times, resulting in a heap buffer overflow.
+ *
+ * If a * b fits in size_t, store the product in *result (when result is
+ * non-NULL) and return 0.  If a * b would overflow size_t, leave *result
+ * unchanged and return 1.
+ */
+int
+pcapint_size_mul_overflows(size_t a, size_t b, size_t *result)
+{
+	if (b != 0 && a > SIZE_MAX / b)
+		return (1);
+	if (result != NULL)
+		*result = a * b;
+	return (0);
+}
+
+/*
+ * Allocate zeroed memory for an array of count elements of elem_size bytes
+ * each, checking for size_t multiplication overflow before calling calloc().
+ *
+ * A wrapped count * elem_size product would allocate a small buffer that
+ * the caller then indexes count times, resulting in a heap buffer overflow.
+ *
+ * Returns a pointer to the allocated memory on success, or NULL on overflow
+ * (with errno set to ENOMEM) or allocation failure.
+ */
+void *
+pcapint_alloc_array(size_t count, size_t elem_size)
+{
+	if (pcapint_size_mul_overflows(count, elem_size, NULL)) {
+		errno = ENOMEM;
+		return (NULL);
+	}
+	return (calloc(count, elem_size));
+}
+
+/*
  * Default one-shot callback; overridden for capture types where the
  * packet data cannot be guaranteed to be available after the callback
  * returns, so that a copy must be made.

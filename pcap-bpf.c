@@ -105,6 +105,7 @@ static int bpf_load(char *errbuf);
 
 #include <fcntl.h>
 #include <errno.h>
+#include <limits.h>
 #include <netdb.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -936,7 +937,14 @@ get_dlt_list(int fd, int v, struct bpf_dltlist *bdlp, char *ebuf)
 		u_int i;
 		int is_ethernet;
 
-		bdlp->bfl_list = (u_int *) malloc(sizeof(u_int) * (bdlp->bfl_len + 1));
+		if (bdlp->bfl_len == UINT_MAX) {
+			errno = ENOMEM;
+			pcapint_fmt_errmsg_for_errno(ebuf, PCAP_ERRBUF_SIZE,
+			    errno, "malloc");
+			return (PCAP_ERROR);
+		}
+		bdlp->bfl_list = (u_int *) pcapint_alloc_array((size_t)bdlp->bfl_len + 1,
+		    sizeof(u_int));
 		if (bdlp->bfl_list == NULL) {
 			pcapint_fmt_errmsg_for_errno(ebuf, PCAP_ERRBUF_SIZE,
 			    errno, "malloc");
@@ -3201,7 +3209,7 @@ monitor_mode(pcap_t *p, int set)
 			return (PCAP_ERROR);
 		}
 	}
-	if (req.ifm_count == 0) {
+	if (req.ifm_count <= 0) {
 		/*
 		 * No media types.
 		 */
@@ -3213,7 +3221,8 @@ monitor_mode(pcap_t *p, int set)
 	 * Allocate a buffer to hold all the media types, and
 	 * get the media types.
 	 */
-	media_list = malloc(req.ifm_count * sizeof(*media_list));
+	media_list = pcapint_alloc_array((size_t)req.ifm_count,
+	    sizeof(*media_list));
 	if (media_list == NULL) {
 		pcapint_fmt_errmsg_for_errno(p->errbuf, PCAP_ERRBUF_SIZE,
 		    errno, "malloc");

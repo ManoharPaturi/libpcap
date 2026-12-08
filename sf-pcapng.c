@@ -614,6 +614,7 @@ add_interface(pcap_t *p, struct interface_description_block *idbp,
 		 * We need to grow the array.
 		 */
 		bpf_u_int32 new_ifaces_size;
+		size_t new_ifaces_bytes;
 		struct pcap_ng_if *new_ifaces;
 
 		if (ps->ifaces_size == 0) {
@@ -642,7 +643,7 @@ add_interface(pcap_t *p, struct interface_description_block *idbp,
 			 *
 			 * Check for overflow if we double it.
 			 */
-			if (ps->ifaces_size * 2 < ps->ifaces_size) {
+			if (ps->ifaces_size > UINT32_MAX / 2) {
 				/*
 				 * The maximum number of interfaces before
 				 * ps->ifaces_size overflows is the largest
@@ -668,9 +669,16 @@ add_interface(pcap_t *p, struct interface_description_block *idbp,
 			 * That can happen on 32-bit platforms, with a 32-bit
 			 * size_t; it shouldn't happen on 64-bit platforms,
 			 * with a 64-bit size_t, as new_ifaces_size is
-			 * 32 bits.
+			 * 32 bits.  Use division-based checking rather than
+			 * comparing the wrapped product against
+			 * new_ifaces_size, because a wrapped product can
+			 * remain >= new_ifaces_size when
+			 * sizeof (struct pcap_ng_if) is not a power of 2
+			 * (for example, 40 bytes on 32-bit platforms with
+			 * 8-byte alignment for uint64_t).
 			 */
-			if (new_ifaces_size * sizeof (struct pcap_ng_if) < new_ifaces_size) {
+			if (pcapint_size_mul_overflows(new_ifaces_size,
+			    sizeof (struct pcap_ng_if), &new_ifaces_bytes)) {
 				/*
 				 * As this fails only with 32-bit size_t,
 				 * the multiplication was 32x32->32, and
@@ -685,7 +693,7 @@ add_interface(pcap_t *p, struct interface_description_block *idbp,
 				    0xFFFFFFFFU / ((u_int)sizeof (struct pcap_ng_if)));
 				return (0);
 			}
-			new_ifaces = realloc(ps->ifaces, new_ifaces_size * sizeof (struct pcap_ng_if));
+			new_ifaces = realloc(ps->ifaces, new_ifaces_bytes);
 		}
 		if (new_ifaces == NULL) {
 			/*

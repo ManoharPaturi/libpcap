@@ -119,6 +119,7 @@ my %testprog = (
 	filtertest => 'FILTERTEST_BIN',
 	translatetest => 'TRANSLATETEST_BIN',
 	enumeratetest => 'ENUMERATETEST_BIN',
+	allocsizetest => 'ALLOCSIZETEST_BIN',
 	fcodetest => 'FCODETEST_BIN',
 );
 my %testprog_bin;
@@ -35291,6 +35292,25 @@ $DLTnames{
 } = 'PKTAP';
 $DLTnames{149} = 'USER2' if $^O ne 'darwin';
 
+# In allocsize_tests each element defines one test and is a hash with:
+# * case (mandatory, string): the allocsizetest case name.
+# * expect (mandatory, string): the expected standard output.
+
+my @allocsize_tests = (
+	{
+		case => 'mul_overflow',
+		expect => "OK: mul_overflow\n",
+	},
+	{
+		case => 'alloc_array',
+		expect => "OK: alloc_array\n",
+	},
+	{
+		case => 'pcapng_many_idbs',
+		expect => "OK: pcapng_many_idbs\n",
+	},
+);
+
 # In enumerate_tests each element defines one test and is a hash, where the
 # keys have the following meaning:
 #
@@ -37944,6 +37964,16 @@ sub run_enumerate_test ($) {
 	);
 }
 
+sub run_allocsize_test ($) {
+	my $test = shift;
+	return run_generic_accept_test (
+		$test->{expected},
+		$testprog_bin{allocsizetest},
+		'--',
+		$test->{casename}
+	);
+}
+
 sub run_filter_reject_test ($) {
 	my $test = shift;
 	my @args = common_filtertest_args $test;
@@ -38215,6 +38245,30 @@ foreach my $test (@translate_reject_tests) {
 			cfuncname => $test->{cfunc},
 			cfuncarg => $test->{arg},
 			expected => "ERROR: $test->{errstr}",
+		};
+	}
+}
+
+foreach my $test (@allocsize_tests) {
+	my $descr = 'allocsize test';
+	assert_nonempty_strings $descr, $test, 'case', 'expect';
+	my $label = accept_test_label 'allocsize', $test->{case};
+	next if defined $only_one && $only_one ne $label;
+	my $skip_reason =
+		$skip_no_translatetest ne '' ? $skip_no_translatetest :
+		undef;
+	if (defined $skip_reason) {
+		push @ready_to_run, {
+			label => $label,
+			func => \&run_skip_test,
+			skip => $print_skipped ? $skip_reason : '',
+		};
+	} else {
+		push @ready_to_run, {
+			label => $label,
+			func => \&run_allocsize_test,
+			casename => $test->{case},
+			expected => $test->{expect},
 		};
 	}
 }
