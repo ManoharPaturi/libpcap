@@ -319,6 +319,8 @@ tests/pcap-invalid-version-1.pcap
 tests/pcap-invalid-version-2.pcap
 tests/pcapng-invalid-vers-1.pcapng
 tests/pcapng-invalid-vers-2.pcapng
+tests/pcapng-shb-not-multiple-of-4.pcapng
+tests/pcapng-shb-trailer-mismatch.pcapng
 tests/shb-option-too-long.pcapng
 thread-local.h
 varattrs.h

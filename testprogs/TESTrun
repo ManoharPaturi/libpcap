@@ -32202,9 +32202,19 @@ my @filter_reject_tests = (
 		errstr => 'Failed opening: unsupported pcapng savefile version 1.1',
 	},
 	{
+		name => 'pcapng_shb_not_multiple_of_4',
+		savefile => 'pcapng-shb-not-multiple-of-4.pcapng',
+		errstr => 'Failed opening: block in pcapng dump file has a length of 29 that is not a multiple of 4',
+	},
+	{
+		name => 'pcapng_shb_trailer_mismatch',
+		savefile => 'pcapng-shb-trailer-mismatch.pcapng',
+		errstr => 'Failed opening: block total length in header 28 and trailer 32 don\'t match',
+	},
+	{
 		name => 'shb_option_too_long',
 		savefile => 'shb-option-too-long.pcapng',
-		errstr => 'Failed opening: block total length in header 32 and trailer 808464432 don\'t match',
+		errstr => 'Failed opening: block total length in header 52 and trailer 808464432 don\'t match',
 	},
 
 	{
