@@ -39,6 +39,8 @@ add_test_executable(versiontest)
 add_test_executable(writecaptest)
 
 if(NOT WIN32)
+  # pcapint_open_cloexec(), pcapint_socket_cloexec(), pcapint_accept_cloexec()
+  add_test_executable(cloexectest)
   # pcapint_opcode_without_k()
   # pcapint_valid_insn()
   add_test_executable(enumeratetest)

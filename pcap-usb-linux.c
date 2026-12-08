@@ -357,7 +357,7 @@ probe_devices(int bus)
 
 		snprintf(busdevpath, sizeof(busdevpath), "/dev/bus/usb/%03d/%s", bus, data->d_name);
 
-		fd = open(busdevpath, O_RDWR);
+		fd = pcapint_open_cloexec(busdevpath, O_RDWR);
 		if (fd == -1)
 			continue;
 
@@ -485,7 +485,7 @@ usb_activate(pcap_t* handle)
 	 */
 	snprintf(full_path, USB_LINE_LEN, "/dev/"USBMON_DEV_PREFIX"%d",
 	    handlep->bus_index);
-	handle->fd = open(full_path, O_RDONLY, 0);
+	handle->fd = pcapint_open_cloexec(full_path, O_RDONLY);
 	if (handle->fd < 0)
 	{
 		/*

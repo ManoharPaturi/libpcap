@@ -149,7 +149,7 @@ pcap_netmap_ioctl(pcap_t *p, u_long what, uint32_t *if_flags)
 	int error, fd = d->fd;
 
 #ifdef __linux__
-	fd = socket(AF_INET, SOCK_DGRAM, 0);
+	fd = pcapint_socket_cloexec(AF_INET, SOCK_DGRAM, 0);
 	if (fd < 0) {
 		fprintf(stderr, "Error: cannot get device control socket.\n");
 		return -1;

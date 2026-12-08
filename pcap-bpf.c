@@ -500,7 +500,7 @@ check_device_exists(const char *name, char *errbuf)
 	 * Attempt to pen a socket on which we can do an ioctl to
 	 * check whether the device exists.
 	 */
-	fd = socket(AF_INET, SOCK_DGRAM, 0);
+	fd = pcapint_socket_cloexec(AF_INET, SOCK_DGRAM, 0);
 	if (fd == -1) {
 		/* That failed; report that as the error. */
 		pcapint_fmt_errmsg_for_errno(errbuf, PCAP_ERRBUF_SIZE,
@@ -567,9 +567,9 @@ bpf_open(char *errbuf)
 	 * again, and try /dev/bpfN.
 	 */
 	if (!no_cloning_bpf &&
-	    (fd = open(cloning_device, O_RDWR)) == -1 &&
+	    (fd = pcapint_open_cloexec(cloning_device, O_RDWR)) == -1 &&
 	    ((errno != EACCES && errno != ENOENT) ||
-	     (fd = open(cloning_device, O_RDONLY)) == -1)) {
+	     (fd = pcapint_open_cloexec(cloning_device, O_RDONLY)) == -1)) {
 		if (errno != ENOENT) {
 			if (errno == EACCES) {
 				fd = PCAP_ERROR_PERM_DENIED;
@@ -609,9 +609,9 @@ bpf_open(char *errbuf)
 			 * the device in question) can be indicated at open
 			 * time.
 			 */
-			fd = open(device, O_RDWR);
+			fd = pcapint_open_cloexec(device, O_RDWR);
 			if (fd == -1 && errno == EACCES)
-				fd = open(device, O_RDONLY);
+				fd = pcapint_open_cloexec(device, O_RDONLY);
 		} while (fd < 0 && errno == EBUSY);
 	}
 
@@ -1723,7 +1723,7 @@ pcap_cleanup_bpf(pcap_t *p)
 			 * mode, this code cannot know that, so it'll take
 			 * it out of rfmon mode.
 			 */
-			sock = socket(AF_INET, SOCK_DGRAM, 0);
+			sock = pcapint_socket_cloexec(AF_INET, SOCK_DGRAM, 0);
 			if (sock == -1) {
 				fprintf(stderr,
 				    "Can't restore interface flags (socket() failed: %s).\n"
@@ -1772,7 +1772,7 @@ pcap_cleanup_bpf(pcap_t *p)
 			if (if_nametoindex(pb->device) > 0) {
 				int s;
 
-				s = socket(AF_LOCAL, SOCK_DGRAM, 0);
+				s = pcapint_socket_cloexec(AF_LOCAL, SOCK_DGRAM, 0);
 				if (s >= 0) {
 					pcapint_strlcpy(ifr.ifr_name, pb->device,
 					    sizeof(ifr.ifr_name));
@@ -2059,7 +2059,7 @@ pcap_activate_bpf(pcap_t *p)
 			 * Open a socket to use for ioctls to
 			 * create the interface.
 			 */
-			s = socket(AF_LOCAL, SOCK_DGRAM, 0);
+			s = pcapint_socket_cloexec(AF_LOCAL, SOCK_DGRAM, 0);
 			if (s < 0) {
 				pcapint_fmt_errmsg_for_errno(p->errbuf,
 				    PCAP_ERRBUF_SIZE, errno,
@@ -3001,7 +3001,7 @@ get_if_flags(const char *name, bpf_u_int32 *flags, char *errbuf)
 	int sock;
 	struct ifmediareq req;
 
-	sock = socket(AF_INET, SOCK_DGRAM, 0);
+	sock = pcapint_socket_cloexec(AF_INET, SOCK_DGRAM, 0);
 	if (sock == -1) {
 		pcapint_fmt_errmsg_for_errno(errbuf, PCAP_ERRBUF_SIZE, errno,
 		    "Can't create socket to get media information for %s",
@@ -3157,7 +3157,7 @@ monitor_mode(pcap_t *p, int set)
 	int can_do;
 	struct ifreq ifr;
 
-	sock = socket(AF_INET, SOCK_DGRAM, 0);
+	sock = pcapint_socket_cloexec(AF_INET, SOCK_DGRAM, 0);
 	if (sock == -1) {
 		pcapint_fmt_errmsg_for_errno(p->errbuf, PCAP_ERRBUF_SIZE,
 		    errno, "can't open socket");

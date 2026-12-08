@@ -1399,7 +1399,7 @@ static int pcap_startcapture_remote(pcap_t *fp)
 			/* Connection creation */
 			saddrlen = sizeof(struct sockaddr_storage);
 
-			socktemp = accept(sockdata, (struct sockaddr *) &saddr, &saddrlen);
+			socktemp = pcapint_accept_cloexec(sockdata, (struct sockaddr *) &saddr, &saddrlen);
 
 			if (socktemp == INVALID_SOCKET)
 			{
@@ -3139,7 +3139,7 @@ PCAP_SOCKET pcap_remoteact_accept_ex(const char *address, const char *port, cons
 	/* Connection creation */
 	fromlen = sizeof(struct sockaddr_storage);
 
-	sockctrl = accept(sockmain, (struct sockaddr *) &from, &fromlen);
+	sockctrl = pcapint_accept_cloexec(sockmain, (struct sockaddr *) &from, &fromlen);
 
 	/* We're not using sock_close, since we do not want to send a shutdown */
 	/* (which is not allowed on a non-connected socket) */

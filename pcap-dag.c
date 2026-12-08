@@ -1541,7 +1541,7 @@ dag_findalldevs(pcap_if_list_t *devlistp, char *errbuf)
 			// memory.
 			char sysfspath[PATH_MAX];
 			snprintf(sysfspath, sizeof(sysfspath), "/sys/devices/virtual/dag/%s/info", name);
-			if ((sysfsinfo = fopen(sysfspath, "r"))) {
+			if ((sysfsinfo = pcapint_fopen_cloexec(sysfspath, "r"))) {
 				char linebuf[1024];
 				while (fgets(linebuf, sizeof(linebuf), sysfsinfo))
 					if (1 == sscanf(linebuf, "Stream %u:", &stream)) {

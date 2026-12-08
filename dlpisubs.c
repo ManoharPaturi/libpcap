@@ -452,7 +452,7 @@ handle_nonexistent_dlpi_device(const char *ifname, char *errbuf)
 	 * Try to get a socket on which to do an ioctl to get the
 	 * interface's flags.
 	 */
-	fd = socket(AF_INET, SOCK_DGRAM, 0);
+	fd = pcapint_socket_cloexec(AF_INET, SOCK_DGRAM, 0);
 	if (fd < 0) {
 		/* That failed; report that as the error. */
 		pcapint_fmt_errmsg_for_errno(errbuf,  PCAP_ERRBUF_SIZE,

@@ -67,6 +67,7 @@
 #include <stdarg.h>
 
 #include "portability.h"
+#include "fdio.h"
 
 #define PCAP_DEBUG {printf(" [%s:%d %s] ", __FILE__, __LINE__, __func__); fflush(stdout);}
 
@@ -597,9 +598,9 @@ void	pcapint_sf_cleanup(pcap_t *p);
 FILE	*pcapint_charset_fopen(const char *path, const char *mode);
 #else
 /*
- * On other OSes, just use Boring Old fopen().
+ * On other OSes, open with close-on-exec semantics.
  */
-#define pcapint_charset_fopen(path, mode)	fopen((path), (mode))
+#define pcapint_charset_fopen(path, mode)	pcapint_fopen_cloexec((path), (mode))
 #endif
 
 /*

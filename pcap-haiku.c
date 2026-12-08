@@ -139,7 +139,7 @@ static int
 PCAP_WARN_UNUSED_RESULT
 dgram_socket(const int af, char *errbuf)
 {
-	int ret = socket(af, SOCK_DGRAM, 0);
+	int ret = pcapint_socket_cloexec(af, SOCK_DGRAM, 0);
 	if (ret < 0) {
 		pcapint_fmt_errmsg_for_errno(errbuf, PCAP_ERRBUF_SIZE, errno,
 		    "socket");

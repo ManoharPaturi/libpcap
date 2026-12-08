@@ -880,7 +880,7 @@ get_if_description(const char *name)
 	 */
 	memset(&ifrdesc, 0, sizeof ifrdesc);
 	pcapint_strlcpy(ifrdesc.ifr_name, name, sizeof ifrdesc.ifr_name);
-	s = socket(AF_INET, SOCK_DGRAM, 0);
+	s = pcapint_socket_cloexec(AF_INET, SOCK_DGRAM, 0);
 	if (s >= 0) {
 #ifdef __FreeBSD__
 		/*
@@ -1596,7 +1596,7 @@ pcap_lookupnet(const char *device, bpf_u_int32 *netp, bpf_u_int32 *maskp,
 		return (0);
 	}
 
-	fd = socket(AF_INET, SOCK_DGRAM, 0);
+	fd = pcapint_socket_cloexec(AF_INET, SOCK_DGRAM, 0);
 	if (fd < 0) {
 		pcapint_fmt_errmsg_for_errno(errbuf, PCAP_ERRBUF_SIZE,
 		    errno, "socket");

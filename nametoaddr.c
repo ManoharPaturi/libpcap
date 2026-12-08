@@ -1195,7 +1195,7 @@ pcap_ether_hostton(const char *name)
 	static thread_local int init = 0;
 
 	if (!init) {
-		fp = fopen(PCAP_ETHERS_FILE, "r");
+		fp = pcapint_fopen_cloexec(PCAP_ETHERS_FILE, "r");
 		++init;
 		if (fp == NULL)
 			return (NULL);

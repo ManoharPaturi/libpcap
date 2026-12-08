@@ -57,6 +57,7 @@
 #include <pcap.h>		// for libpcap/WinPcap calls
 
 #include "fmtutils.h"
+#include "fdio.h"
 #include "sockutils.h"		// for socket calls
 // pcapint_strlcpy()
 #include "portability.h"
@@ -2186,7 +2187,7 @@ daemon_msg_startcap_req(uint8_t ver, struct daemon_slpars *pars, uint32_t plen,
 		// Connection creation
 		saddrlen = sizeof(struct sockaddr_storage);
 
-		socktemp = accept(session->sockdata, (struct sockaddr *) &saddr, &saddrlen);
+		socktemp = pcapint_accept_cloexec(session->sockdata, (struct sockaddr *) &saddr, &saddrlen);
 
 		if (socktemp == INVALID_SOCKET)
 		{

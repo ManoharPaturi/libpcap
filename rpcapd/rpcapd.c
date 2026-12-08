@@ -43,6 +43,7 @@
 #include <signal.h>		// for signal()
 
 #include "fmtutils.h"
+#include "fdio.h"
 #include "sockutils.h"		// for socket calls
 #include "varattrs.h"		// for _U_
 // pcapint_strlcpy(), strdup(), pcapint_strtok_r()
@@ -455,16 +456,21 @@ int main(int argc, char *argv[])
 		// Try to set the standard input, output, and error
 		// to /dev/null.
 		//
-		devnull_fd = open("/dev/null", O_RDWR);
+		devnull_fd = pcapint_open_cloexec("/dev/null", O_RDWR);
 		if (devnull_fd != -1)
 		{
 			//
 			// If this fails, just drive on.
+			// dup2() clears FD_CLOEXEC on 0, 1, and 2 unless
+			// devnull_fd already equals one of them.
 			//
 			(void)dup2(devnull_fd, 0);
 			(void)dup2(devnull_fd, 1);
 			(void)dup2(devnull_fd, 2);
-			close(devnull_fd);
+			if (devnull_fd > 2)
+				close(devnull_fd);
+			else
+				(void)fcntl(devnull_fd, F_SETFD, 0);
 		}
 
 		//
@@ -1173,7 +1179,7 @@ accept_connection(PCAP_SOCKET listen_sock)
 		// Accept the connection
 		fromlen = sizeof(struct sockaddr_storage);
 
-		sockctrl = accept(listen_sock, (struct sockaddr *) &from, &fromlen);
+		sockctrl = pcapint_accept_cloexec(listen_sock, (struct sockaddr *) &from, &fromlen);
 
 		if (sockctrl != INVALID_SOCKET)
 		{

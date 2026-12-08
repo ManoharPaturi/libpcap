@@ -353,6 +353,11 @@ AC_REPLACE_FUNCS(strlcat strlcpy strtok_r)
 AC_LBL_LIBRARY_NET
 
 #
+# Check for accept4() for atomic SOCK_CLOEXEC on accepted sockets.
+#
+AC_CHECK_FUNCS(accept4)
+
+#
 # Check for reentrant versions of getnetbyname_r(), as provided by
 # Linux (glibc), Solaris, and AIX (with three different APIs!).
 # If we don't find one, we just use getnetbyname(), which uses

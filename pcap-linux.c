@@ -924,7 +924,7 @@ linux_get_stat(const char * if_name, const char * stat_name) {
 	char buffer[PATH_MAX];
 
 	snprintf(buffer, sizeof(buffer), "/sys/class/net/%s/statistics/%s", if_name, stat_name);
-	fd = open(buffer, O_RDONLY);
+	fd = pcapint_open_cloexec(buffer, O_RDONLY);
 	if (fd == -1)
 		return 0;
 
@@ -1276,7 +1276,18 @@ pcap_activate_linux(pcap_t *handle)
 	 * we're not going to start in non-blocking mode.
 	 */
 	if (!handle->opt.nonblock) {
+#ifdef EFD_CLOEXEC
+		handlep->poll_breakloop_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+#else
 		handlep->poll_breakloop_fd = eventfd(0, EFD_NONBLOCK);
+		if (handlep->poll_breakloop_fd != -1 &&
+		    pcapint_set_cloexec(handlep->poll_breakloop_fd) == -1) {
+			int save_errno = errno;
+			close(handlep->poll_breakloop_fd);
+			handlep->poll_breakloop_fd = -1;
+			errno = save_errno;
+		}
+#endif
 		if (handlep->poll_breakloop_fd == -1) {
 			/*
 			 * Failed.
@@ -1711,7 +1722,7 @@ get_if_ioctl_socket(void)
 	 *
 	 * if that fails, we try an AF_INET socket.
 	 */
-	fd = socket(AF_NETLINK, SOCK_RAW, NETLINK_GENERIC);
+	fd = pcapint_socket_cloexec(AF_NETLINK, SOCK_RAW, NETLINK_GENERIC);
 	if (fd != -1) {
 		/*
 		 * OK, let's make sure we can do an SIOCGIFNAME
@@ -1742,7 +1753,7 @@ get_if_ioctl_socket(void)
 	/*
 	 * Now try an AF_UNIX socket.
 	 */
-	fd = socket(AF_UNIX, SOCK_RAW, 0);
+	fd = pcapint_socket_cloexec(AF_UNIX, SOCK_RAW, 0);
 	if (fd != -1) {
 		/*
 		 * OK, we got it!
@@ -1753,7 +1764,7 @@ get_if_ioctl_socket(void)
 	/*
 	 * Now try an AF_INET6 socket.
 	 */
-	fd = socket(AF_INET6, SOCK_DGRAM, 0);
+	fd = pcapint_socket_cloexec(AF_INET6, SOCK_DGRAM, 0);
 	if (fd != -1) {
 		return (fd);
 	}
@@ -1766,7 +1777,7 @@ get_if_ioctl_socket(void)
 	 * built without Internet protocol support?  Any other socket
 	 * types popular in non-Internet embedded systems?
 	 */
-	return (socket(AF_INET, SOCK_DGRAM, 0));
+	return (pcapint_socket_cloexec(AF_INET, SOCK_DGRAM, 0));
 }
 
 /*
@@ -1823,7 +1834,7 @@ get_if_flags(const char *name, bpf_u_int32 *flags, char *errbuf)
 			close(sock);
 			return -1;
 		}
-		fh = fopen(pathstr, "r");
+		fh = pcapint_fopen_cloexec(pathstr, "r");
 		if (fh != NULL) {
 			if (fscanf(fh, "%u", &arptype) == 1) {
 				/*
@@ -2452,8 +2463,8 @@ setup_socket(pcap_t *handle, int is_any_device)
 	 * dropping any packets.
 	 */
 	sock_fd = is_any_device ?
-		socket(PF_PACKET, SOCK_DGRAM, 0) :
-		socket(PF_PACKET, SOCK_RAW, 0);
+		pcapint_socket_cloexec(PF_PACKET, SOCK_DGRAM, 0) :
+		pcapint_socket_cloexec(PF_PACKET, SOCK_RAW, 0);
 
 	if (sock_fd == -1) {
 		if (errno == EPERM || errno == EACCES) {
@@ -2581,7 +2592,7 @@ setup_socket(pcap_t *handle, int is_any_device)
 				    PCAP_ERRBUF_SIZE, errno, "close");
 				return PCAP_ERROR;
 			}
-			sock_fd = socket(PF_PACKET, SOCK_DGRAM, 0);
+			sock_fd = pcapint_socket_cloexec(PF_PACKET, SOCK_DGRAM, 0);
 			if (sock_fd < 0) {
 				/*
 				 * Fatal error.  We treat this as
@@ -3549,7 +3560,19 @@ pcap_setnonblock_linux(pcap_t *handle, int nonblock)
 		 */
 		if (handlep->poll_breakloop_fd == -1) {
 			/* If we did not have an eventfd, open one now that we are blocking. */
-			if ( ( handlep->poll_breakloop_fd = eventfd(0, EFD_NONBLOCK) ) == -1 ) {
+#ifdef EFD_CLOEXEC
+			handlep->poll_breakloop_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+#else
+			handlep->poll_breakloop_fd = eventfd(0, EFD_NONBLOCK);
+			if (handlep->poll_breakloop_fd != -1 &&
+			    pcapint_set_cloexec(handlep->poll_breakloop_fd) == -1) {
+				int save_errno = errno;
+				close(handlep->poll_breakloop_fd);
+				handlep->poll_breakloop_fd = -1;
+				errno = save_errno;
+			}
+#endif
+			if (handlep->poll_breakloop_fd == -1) {
 				pcapint_fmt_errmsg_for_errno(handle->errbuf,
 				    PCAP_ERRBUF_SIZE, errno,
 				    "could not open eventfd");
@@ -5733,7 +5756,7 @@ iface_dsa_get_proto_info(const char *device, pcap_t *handle)
 		return PCAP_ERROR;
 	}
 
-	fd = open(pathstr, O_RDONLY);
+	fd = pcapint_open_cloexec(pathstr, O_RDONLY);
 	free(pathstr);
 	/*
 	 * This could be not fatal: kernel >= 4.20 *might* expose this

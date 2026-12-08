@@ -78,6 +78,7 @@ SRC = @VALGRINDTEST_SRC@ \
 	activatetest.c \
 	can_set_rfmon_test.c \
 	capturetest.c \
+	cloexectest.c \
 	enumeratetest.c \
 	fcodetest.c \
 	filtertest.c \
@@ -117,6 +118,11 @@ capturetest: $(srcdir)/capturetest.c $(srcdir)/test-util.c ../libpcap.a
 can_set_rfmon_test: $(srcdir)/can_set_rfmon_test.c $(srcdir)/test-util.c ../libpcap.a
 	$(CC) $(FULL_CFLAGS) -I. -L. -o $@ \
 	    $(srcdir)/can_set_rfmon_test.c \
+	    $(srcdir)/test-util.c \
+	    ../libpcap.a $(LIBS)
+
+cloexectest: $(srcdir)/cloexectest.c $(srcdir)/test-util.c ../libpcap.a
+	$(CC) $(FULL_CFLAGS) -I. -L. -o $@ $(srcdir)/cloexectest.c \
 	    $(srcdir)/test-util.c \
 	    ../libpcap.a $(LIBS)
 

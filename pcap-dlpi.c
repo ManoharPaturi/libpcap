@@ -358,7 +358,7 @@ handle_dev_dlpi_open_error(const char *ifname, int error, char *errbuf)
 		 * Try to get a socket on which to do an ioctl to get the
 		 * interface's flags.
 		 */
-		fd = socket(AF_INET, SOCK_DGRAM, 0);
+		fd = pcapint_socket_cloexec(AF_INET, SOCK_DGRAM, 0);
 		if (fd < 0) {
 			/* That failed; report that as the error. */
 			pcapint_fmt_errmsg_for_errno(errbuf,  PCAP_ERRBUF_SIZE,
@@ -530,7 +530,7 @@ open_dlpi_device(const char *name, u_int *ppa, char *errbuf)
 	 * search "/dev" for the appropriate device with that major
 	 * device number, rather than hardwiring "/dev/dlpi".
 	 */
-	if ((fd = open("/dev/dlpi", O_RDWR)) < 0)
+	if ((fd = pcapint_open_cloexec("/dev/dlpi", O_RDWR)) < 0)
 		return (handle_dev_dlpi_open_error(name, errno, errbuf));
 
 	/*
@@ -601,7 +601,7 @@ open_dlpi_device(const char *name, u_int *ppa, char *errbuf)
 	*cp = '\0';
 
 	/* Try device without unit number */
-	if ((fd = open(dname, O_RDWR)) < 0) {
+	if ((fd = pcapint_open_cloexec(dname, O_RDWR)) < 0) {
 		if (errno != ENOENT)
 			return (handle_dlpi_device_open_error(name, dname,
 			    errno, errbuf));
@@ -613,7 +613,7 @@ open_dlpi_device(const char *name, u_int *ppa, char *errbuf)
 		 * Try again with a device name that includes the
 		 * unit number.
 		 */
-		if ((fd = open(dname2, O_RDWR)) < 0)
+		if ((fd = pcapint_open_cloexec(dname2, O_RDWR)) < 0)
 			return (handle_dlpi_device_open_error(name, dname2,
 			    errno, errbuf));
 		/* XXX Assume unit zero */
@@ -659,7 +659,7 @@ pcap_activate_dlpi(pcap_t *p)
 	 * to open it for reading only and, if that succeeds, just let
 	 * the send attempts fail.
 	 */
-	pd->send_fd = open("/dev/dlpi", O_RDWR);
+	pd->send_fd = pcapint_open_cloexec("/dev/dlpi", O_RDWR);
 #endif
 
 	/*
@@ -1158,7 +1158,7 @@ pcapint_platform_finddevs(pcap_if_list_t *devlistp, char *errbuf)
 	/*
 	 * We may have to do special magic to get ATM devices.
 	 */
-	if ((fd = open("/dev/ba", O_RDWR)) < 0) {
+	if ((fd = pcapint_open_cloexec("/dev/ba", O_RDWR)) < 0) {
 		/*
 		 * We couldn't open the "ba" device.
 		 * For now, just give up; perhaps we should

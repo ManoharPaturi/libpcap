@@ -63,7 +63,7 @@ void fileconf_read(void)
 	FILE *fp;
 	unsigned int num_active_clients;
 
-	if ((fp = fopen(loadfile, "r")) != NULL)
+	if ((fp = pcapint_fopen_cloexec(loadfile, "r")) != NULL)
 	{
 		char line[MAX_LINE + 1];
 		unsigned int lineno;
@@ -486,7 +486,7 @@ int fileconf_save(const char *savefile)
 {
 	FILE *fp;
 
-	if ((fp = fopen(savefile, "w")) != NULL)
+	if ((fp = pcapint_fopen_cloexec(savefile, "w")) != NULL)
 	{
 		char *token; /*, *port;*/					// temp, needed to separate items into the hostlist
 		char temphostlist[MAX_HOST_LIST + 1];

@@ -77,7 +77,7 @@ bt_findalldevs(pcap_if_list_t *devlistp, char *err_str)
 	unsigned i;
 	int ret = 0;
 
-	sock  = socket(AF_BLUETOOTH, SOCK_RAW, BTPROTO_HCI);
+	sock  = pcapint_socket_cloexec(AF_BLUETOOTH, SOCK_RAW, BTPROTO_HCI);
 	if (sock < 0)
 	{
 		/* if bluetooth is not supported this is not fatal*/
@@ -219,7 +219,7 @@ bt_activate(pcap_t* handle)
 	handle->stats_op = bt_stats_linux;
 
 	/* Create HCI socket */
-	handle->fd = socket(AF_BLUETOOTH, SOCK_RAW, BTPROTO_HCI);
+	handle->fd = pcapint_socket_cloexec(AF_BLUETOOTH, SOCK_RAW, BTPROTO_HCI);
 	if (handle->fd < 0) {
 		pcapint_fmt_errmsg_for_errno(handle->errbuf, PCAP_ERRBUF_SIZE,
 		    errno, "Can't create raw socket");

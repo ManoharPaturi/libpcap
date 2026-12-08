@@ -120,6 +120,7 @@ my %testprog = (
 	translatetest => 'TRANSLATETEST_BIN',
 	enumeratetest => 'ENUMERATETEST_BIN',
 	fcodetest => 'FCODETEST_BIN',
+	cloexectest => 'CLOEXECTEST_BIN',
 );
 my %testprog_bin;
 
@@ -37934,6 +37935,16 @@ sub run_translate_accept_test ($) {
 		common_translatetest_args $test;
 }
 
+sub run_cloexec_test ($) {
+	my $test = shift;
+	return run_generic_accept_test (
+		$test->{expected},
+		$testprog_bin{cloexectest},
+		'-r',
+		SAVEFILE_DIR . $test->{savefile}
+	);
+}
+
 sub run_enumerate_test ($) {
 	my $test = shift;
 	return run_generic_accept_test (
@@ -38298,6 +38309,27 @@ foreach my $test (@fcode_tests) {
 	};
 }
 
+{
+	my $label = accept_test_label 'cloexec', 'fd_isolation';
+	if (! defined $only_one || $only_one eq $label) {
+		my $skip_reason = skip_os ('msys');
+		if ($skip_reason ne '') {
+			push @ready_to_run, {
+				label => $label,
+				func => \&run_skip_test,
+				skip => $print_skipped ? $skip_reason : '',
+			};
+		} else {
+			push @ready_to_run, {
+				label => $label,
+				func => \&run_cloexec_test,
+				savefile => 'filter/loopback.pcap',
+				expected => "OK: cloexec\n",
+			};
+		}
+	}
+}
+
 if (! scalar @ready_to_run) {
 	die "ERROR: Unknown test label '${only_one}'" if defined $only_one;
 	die 'Internal error: no tests defined to run!'
@@ -38310,6 +38342,7 @@ if ($only_list) {
 $diff_flags = get_diff_flags;
 # For reasons unknown Perl map() does not work for this.
 foreach my $name (keys %testprog) {
+	next if $name eq 'cloexectest' && $^O eq 'msys';
 	$testprog_bin{$name} = detect_testprog ($name, $testprog{$name});
 }
 

@@ -363,8 +363,8 @@ pcap_open_offline_with_tstamp_precision(const char *fname, u_int precision,
 		/*
 		 * Use pcapint_charset_fopen(); on Windows, it tests whether we're
 		 * in "local code page" or "UTF-8" mode, and treats the
-		 * pathname appropriately, and on other platforms, it just
-		 * wraps fopen().
+		 * pathname appropriately, and on other platforms, it opens
+		 * with close-on-exec semantics via pcapint_fopen_cloexec().
 		 *
 		 * "b" is supported as of C90, so *all* UN*Xes should
 		 * support it, even though it does nothing.

@@ -428,7 +428,7 @@ static PCAP_SOCKET sock_create_socket(struct addrinfo *addrinfo, char *errbuf,
 	int on = 1;
 #endif
 
-	sock = socket(addrinfo->ai_family, addrinfo->ai_socktype,
+	sock = pcapint_socket_cloexec(addrinfo->ai_family, addrinfo->ai_socktype,
 	    addrinfo->ai_protocol);
 	if (sock == INVALID_SOCKET)
 	{

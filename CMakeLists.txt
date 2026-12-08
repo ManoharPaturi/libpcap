@@ -1003,6 +1003,14 @@ else(WIN32)
         endif(LIBXNET_HAS_RECVMSG)
     endif(NOT STDLIBS_HAVE_GETADDRINFO)
 
+    #
+    # Check for accept4() for atomic SOCK_CLOEXEC on accepted sockets.
+    #
+    cmake_push_check_state()
+    set(CMAKE_REQUIRED_LIBRARIES ${PCAP_LINK_LIBRARIES})
+    check_function_exists(accept4 HAVE_ACCEPT4)
+    cmake_pop_check_state()
+
     if(CMAKE_SYSTEM_NAME STREQUAL "HP-UX")
         #
         # Same as the respective AC_CHECK_MEMBERS() in Autoconf.
@@ -1866,6 +1874,7 @@ set(PROJECT_SOURCE_LIST_C
     bpf_filter.c
     bpf_image.c
     etherent.c
+    fdio.c
     fmtutils.c
     gencode.c
     nametoaddr.c
